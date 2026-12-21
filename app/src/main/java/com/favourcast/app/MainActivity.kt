@@ -47,6 +47,7 @@ private fun FavourCastApp() {
     var scanning by remember { mutableStateOf(false) }
     var scanned by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<TvDevice?>(null) }
+    var showMirrorInfo by remember { mutableStateOf(false) }
 
     fun startScan() {
         if (scanning) return
@@ -97,6 +98,17 @@ private fun FavourCastApp() {
                         else OutlinedButton(onClick = { startScan() }, shape = RoundedCornerShape(12.dp)) { Icon(Icons.Default.Refresh, "Scan again", tint = Cyan) }
                     }
                 }
+                Spacer(Modifier.height(14.dp))
+                Button(
+                    onClick = { showMirrorInfo = true },
+                    modifier = Modifier.fillMaxWidth().height(54.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Blue)
+                ) {
+                    Icon(Icons.Default.Cast, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Text("Mirror Screen", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                }
                 Spacer(Modifier.height(25.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("AVAILABLE DEVICES", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 1.2.sp)
@@ -139,6 +151,24 @@ private fun FavourCastApp() {
                         Text("Built by Favour", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                         Text("Favour Cast • Version 1.0.0", color = Muted, fontSize = 11.sp)
                     }
+                }
+                if (showMirrorInfo) {
+                    AlertDialog(
+                        onDismissRequest = { showMirrorInfo = false },
+                        containerColor = Panel,
+                        title = { Text("Screen mirroring", color = Color.White) },
+                        text = {
+                            Text(
+                                "The Mirror Screen control is now in the app. This version can discover DLNA TVs, but live phone-screen transmission is not connected yet. A compatible TV receiver protocol (such as Miracast or Chromecast) is required before mirroring can start.",
+                                color = Muted
+                            )
+                        },
+                        confirmButton = {
+                            Button(onClick = { showMirrorInfo = false }, colors = ButtonDefaults.buttonColors(containerColor = Blue)) {
+                                Text("OK")
+                            }
+                        }
+                    )
                 }
                 selected?.let { device ->
                     AlertDialog(onDismissRequest = { selected = null }, containerColor = Panel,
