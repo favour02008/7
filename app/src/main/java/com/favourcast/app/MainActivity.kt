@@ -50,7 +50,6 @@ private fun FavourCastApp() {
     var scanning by remember { mutableStateOf(false) }
     var scanned by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<TvDevice?>(null) }
-    var showMirrorInfo by remember { mutableStateOf(false) }
 
     fun openSystemCasting() {
         try {
