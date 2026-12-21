@@ -1,6 +1,9 @@
 package com.favourcast.app
 
 import android.os.Bundle
+import android.content.Intent
+import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -48,6 +51,18 @@ private fun FavourCastApp() {
     var scanned by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<TvDevice?>(null) }
     var showMirrorInfo by remember { mutableStateOf(false) }
+
+    fun openSystemCasting() {
+        try {
+            context.startActivity(Intent(Settings.ACTION_CAST_SETTINGS))
+        } catch (_: Exception) {
+            try {
+                context.startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS))
+            } catch (_: Exception) {
+                Toast.makeText(context, "This device does not provide system casting controls.", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
 
     fun startScan() {
         if (scanning) return
@@ -100,7 +115,7 @@ private fun FavourCastApp() {
                 }
                 Spacer(Modifier.height(14.dp))
                 Button(
-                    onClick = { showMirrorInfo = true },
+                    onClick = { openSystemCasting() },
                     modifier = Modifier.fillMaxWidth().height(54.dp),
                     shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Blue)
@@ -152,29 +167,16 @@ private fun FavourCastApp() {
                         Text("Favour Cast • Version 1.0.0", color = Muted, fontSize = 11.sp)
                     }
                 }
-                if (showMirrorInfo) {
-                    AlertDialog(
-                        onDismissRequest = { showMirrorInfo = false },
-                        containerColor = Panel,
-                        title = { Text("Screen mirroring", color = Color.White) },
-                        text = {
-                            Text(
-                                "The Mirror Screen control is now in the app. This version can discover DLNA TVs, but live phone-screen transmission is not connected yet. A compatible TV receiver protocol (such as Miracast or Chromecast) is required before mirroring can start.",
-                                color = Muted
-                            )
-                        },
-                        confirmButton = {
-                            Button(onClick = { showMirrorInfo = false }, colors = ButtonDefaults.buttonColors(containerColor = Blue)) {
-                                Text("OK")
-                            }
-                        }
-                    )
-                }
                 selected?.let { device ->
                     AlertDialog(onDismissRequest = { selected = null }, containerColor = Panel,
                         title = { Text(device.name, color = Color.White) },
-                        text = { Text("${device.manufacturer}\n${device.model}\n${device.address}\n\nThis display was discovered using DLNA/UPnP. Discovery does not guarantee that the TV supports screen mirroring.", color = Muted) },
-                        confirmButton = { Button(onClick = { selected = null }, colors = ButtonDefaults.buttonColors(containerColor = Blue)) { Text("Got it") } }
+                        text = { Text("${device.manufacturer}\n${device.model}\n${device.address}\n\nFavour Cast found this TV on your network. Whole-screen mirroring depends on your Android device providing a compatible system casting connection.", color = Muted) },
+                        confirmButton = {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TextButton(onClick = { selected = null }) { Text("Close", color = Muted) }
+                                Button(onClick = { selected = null; openSystemCasting() }, colors = ButtonDefaults.buttonColors(containerColor = Blue)) { Text("Connect / mirror") }
+                            }
+                        }
                     )
                 }
             }
