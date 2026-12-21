@@ -5,9 +5,18 @@ workflows:
     instance_type: mac_mini_m2
     environment:
       java: 17
+    cache:
+      cache_paths:
+        - $HOME/.gradle/caches
+        - $HOME/.gradle/wrapper
     scripts:
-      - name: Build debug APK
+      - name: Check build environment
         script: |
-          gradle assembleDebug
+          java -version
+          gradle --version
+      - name: Clean and build Android APK
+        script: |
+          gradle clean assembleDebug --no-daemon --stacktrace
     artifacts:
-      - app/build/outputs/**/*.apk
+      - app/build/outputs/apk/**/*.apk
+      - app/build/outputs/mapping/**/mapping.txt
