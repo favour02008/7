@@ -1,21 +1,19 @@
 package com.favourcast.app
 
-import android.os.Bundle
 import android.content.Intent
-import android.provider.Settings
+import android.media.projection.MediaProjectionManager
+import android.net.wifi.WifiManager
+import android.os.Build
+import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cast
-import androidx.compose.material.icons.filled.Devices
-import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.*
@@ -28,6 +26,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 private val Navy = Color(0xFF071426)
 private val Panel = Color(0xFF10243D)
@@ -36,32 +35,46 @@ private val Cyan = Color(0xFF45D6E8)
 private val Muted = Color(0xFF9CB0C8)
 
 class MainActivity : ComponentActivity() {
+    private var mirrorUrl by mutableStateOf<String?>(null)
+    private val captureLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == RESULT_OK && result.data != null) {
+            val service = Intent(this, ScreenMirrorService::class.java).apply {
+                action = ScreenMirrorService.ACTION_START
+                putExtra(ScreenMirrorService.EXTRA_RESULT_CODE, result.resultCode)
+                putExtra(ScreenMirrorService.EXTRA_RESULT_DATA, result.data)
+            }
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(service) else startService(service)
+            val wifi = applicationContext.getSystemService(WIFI_SERVICE) as WifiManager
+            @Suppress("DEPRECATION")
+            val ip = wifi.connectionInfo.ipAddress
+            val address = String.format(Locale.US, "%d.%d.%d.%d", ip and 0xff, ip shr 8 and 0xff, ip shr 16 and 0xff, ip shr 24 and 0xff)
+            mirrorUrl = "http://$address:${ScreenMirrorService.PORT}"
+        } else Toast.makeText(this, "Screen capture permission was not granted.", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun requestMirror() {
+        val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        captureLauncher.launch(manager.createScreenCaptureIntent())
+    }
+
+    private fun stopMirror() {
+        startService(Intent(this, ScreenMirrorService::class.java).setAction(ScreenMirrorService.ACTION_STOP))
+        mirrorUrl = null
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { FavourCastApp() }
+        setContent { FavourCastApp(mirrorUrl, ::requestMirror, ::stopMirror) }
     }
 }
 
 @Composable
-private fun FavourCastApp() {
+private fun FavourCastApp(url: String?, onMirror: () -> Unit, onStop: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     var devices by remember { mutableStateOf<List<TvDevice>>(emptyList()) }
     var scanning by remember { mutableStateOf(false) }
     var scanned by remember { mutableStateOf(false) }
-    var selected by remember { mutableStateOf<TvDevice?>(null) }
-
-    fun openSystemCasting() {
-        try {
-            context.startActivity(Intent(Settings.ACTION_CAST_SETTINGS))
-        } catch (_: Exception) {
-            try {
-                context.startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS))
-            } catch (_: Exception) {
-                Toast.makeText(context, "This device does not provide system casting controls.", Toast.LENGTH_LONG).show()
-            }
-        }
-    }
 
     fun startScan() {
         if (scanning) return
@@ -73,111 +86,70 @@ private fun FavourCastApp() {
             scanned = true
         }
     }
-
     LaunchedEffect(Unit) { startScan() }
 
     MaterialTheme {
         Surface(Modifier.fillMaxSize(), color = Navy) {
-            Column(
-                Modifier.fillMaxSize()
-                    .background(Brush.verticalGradient(listOf(Color(0xFF0B2341), Navy, Color(0xFF050D18))))
-                    .padding(horizontal = 22.dp)
-            ) {
+            Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF0B2341), Navy, Color(0xFF050D18)))).padding(horizontal = 22.dp)) {
                 Spacer(Modifier.height(24.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(48.dp).background(Brush.linearGradient(listOf(Blue, Cyan)), RoundedCornerShape(15.dp)), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Default.Cast, null, tint = Color.White, modifier = Modifier.size(27.dp))
-                    }
+                    Icon(Icons.Default.Cast, null, tint = Cyan, modifier = Modifier.size(34.dp))
                     Column(Modifier.padding(start = 12.dp)) {
                         Text("FAVOUR CAST", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, letterSpacing = 1.4.sp)
                         Text("YOUR SCREEN. THE BIG SCREEN.", color = Muted, fontSize = 9.sp, letterSpacing = 1.2.sp)
                     }
-                    Spacer(Modifier.weight(1f))
-                    Box(Modifier.size(10.dp).background(if (scanning) Cyan else Color(0xFF4BD39A), CircleShape))
                 }
                 Spacer(Modifier.height(30.dp))
-                Text("Find your", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Bold)
-                Text("big screen.", color = Cyan, fontSize = 32.sp, fontWeight = FontWeight.Bold)
+                Text("Mirror your", color = Color.White, fontSize = 31.sp, fontWeight = FontWeight.Bold)
+                Text("phone screen.", color = Cyan, fontSize = 31.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(9.dp))
-                Text("Discover compatible TVs on the same Wi-Fi network.", color = Muted, fontSize = 14.sp, lineHeight = 21.sp)
+                Text("Stream your live screen to a TV browser on the same Wi-Fi network.", color = Muted, fontSize = 14.sp, lineHeight = 21.sp)
                 Spacer(Modifier.height(22.dp))
                 Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
-                    Row(Modifier.fillMaxWidth().padding(17.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(42.dp).background(Color(0xFF173B5C), CircleShape), contentAlignment = Alignment.Center) { Icon(Icons.Default.Wifi, null, tint = Cyan) }
-                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                            Text(if (scanning) "Scanning your network" else "Network scan", color = Color.White, fontWeight = FontWeight.SemiBold)
-                            Text(if (scanning) "Looking for compatible displays…" else if (scanned) "Scan complete" else "Ready to scan", color = Muted, fontSize = 12.sp)
+                    Column(Modifier.padding(17.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Wifi, null, tint = Cyan)
+                            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                                Text(if (scanning) "Scanning your network" else "TV discovery", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                Text(if (scanning) "Looking for compatible displays…" else "${devices.size} network devices found", color = Muted, fontSize = 12.sp)
+                            }
+                            if (scanning) CircularProgressIndicator(color = Cyan, strokeWidth = 2.dp, modifier = Modifier.size(23.dp))
+                            else IconButton(onClick = { startScan() }) { Icon(Icons.Default.Refresh, "Scan again", tint = Cyan) }
                         }
-                        if (scanning) CircularProgressIndicator(color = Cyan, strokeWidth = 2.dp, modifier = Modifier.size(24.dp))
-                        else OutlinedButton(onClick = { startScan() }, shape = RoundedCornerShape(12.dp)) { Icon(Icons.Default.Refresh, "Scan again", tint = Cyan) }
                     }
                 }
                 Spacer(Modifier.height(14.dp))
-                Button(
-                    onClick = { openSystemCasting() },
-                    modifier = Modifier.fillMaxWidth().height(54.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Blue)
-                ) {
-                    Icon(Icons.Default.Cast, contentDescription = null, modifier = Modifier.size(20.dp))
+                Button(onClick = onMirror, modifier = Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(16.dp), colors = ButtonDefaults.buttonColors(containerColor = Blue), enabled = url == null) {
+                    Icon(Icons.Default.Cast, null)
                     Spacer(Modifier.width(10.dp))
-                    Text("Mirror Screen", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Text(if (url == null) "Mirror Screen" else "Screen is being shared", fontWeight = FontWeight.Bold, fontSize = 15.sp)
                 }
-                Spacer(Modifier.height(25.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("AVAILABLE DEVICES", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 1.2.sp)
-                    Spacer(Modifier.weight(1f))
-                    Text("${devices.size} FOUND", color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                }
-                Spacer(Modifier.height(12.dp))
-                when {
-                    devices.isNotEmpty() -> LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
-                        items(devices) { device ->
-                            Card(onClick = { selected = device }, colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
-                                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Box(Modifier.size(44.dp).background(Color(0xFF1A3A5B), RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) { Icon(Icons.Default.LiveTv, null, tint = Cyan) }
-                                    Column(Modifier.weight(1f).padding(start = 13.dp)) {
-                                        Text(device.name, color = Color.White, fontWeight = FontWeight.SemiBold)
-                                        Text("${device.manufacturer} • ${device.model}", color = Muted, fontSize = 11.sp)
-                                        Text(device.address, color = Color(0xFF6F91B6), fontSize = 10.sp)
-                                    }
-                                    Text("VIEW", color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                }
-                            }
-                        }
-                    }
-                    scanned && !scanning -> {
-                        Column(Modifier.weight(1f).fillMaxWidth().padding(top = 25.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(Icons.Default.Devices, null, tint = Color(0xFF52799F), modifier = Modifier.size(48.dp))
+                if (url != null) {
+                    Spacer(Modifier.height(14.dp))
+                    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(16.dp)) {
+                            Text("OPEN THIS ADDRESS ON YOUR TV", color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.height(8.dp))
+                            Text(url, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                            Text("Keep your phone and TV on the same Wi-Fi. Approve Android's screen-capture prompt to begin.", color = Muted, fontSize = 12.sp)
                             Spacer(Modifier.height(12.dp))
-                            Text("No compatible TVs found", color = Color.White, fontWeight = FontWeight.SemiBold)
-                            Text("Make sure your phone and TV are on the same Wi-Fi.", color = Muted, fontSize = 12.sp)
-                            Text("Some TVs may not support DLNA discovery.", color = Muted, fontSize = 11.sp)
-                            Spacer(Modifier.height(16.dp))
-                            Button(onClick = { startScan() }, colors = ButtonDefaults.buttonColors(containerColor = Blue)) { Text("Scan again") }
+                            OutlinedButton(onClick = onStop) { Text("Stop mirroring", color = Color.White) }
                         }
                     }
-                    else -> Spacer(Modifier.weight(1f))
                 }
-                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF0D1D31)), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
-                    Column(Modifier.padding(15.dp)) {
-                        Text("MADE WITH PURPOSE", color = Cyan, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
-                        Text("Built by Favour", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                        Text("Favour Cast • Version 1.0.0", color = Muted, fontSize = 11.sp)
+                Spacer(Modifier.height(22.dp))
+                Text("AVAILABLE DEVICES", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 1.2.sp)
+                Spacer(Modifier.height(10.dp))
+                devices.take(5).forEach { device ->
+                    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                        Column(Modifier.padding(12.dp)) {
+                            Text(device.name, color = Color.White, fontWeight = FontWeight.SemiBold)
+                            Text("${device.manufacturer} • ${device.model} • ${device.address}", color = Muted, fontSize = 10.sp)
+                        }
                     }
                 }
-                selected?.let { device ->
-                    AlertDialog(onDismissRequest = { selected = null }, containerColor = Panel,
-                        title = { Text(device.name, color = Color.White) },
-                        text = { Text("${device.manufacturer}\n${device.model}\n${device.address}\n\nFavour Cast found this TV on your network. Whole-screen mirroring depends on your Android device providing a compatible system casting connection.", color = Muted) },
-                        confirmButton = {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                TextButton(onClick = { selected = null }) { Text("Close", color = Muted) }
-                                Button(onClick = { selected = null; openSystemCasting() }, colors = ButtonDefaults.buttonColors(containerColor = Blue)) { Text("Connect / mirror") }
-                            }
-                        }
-                    )
-                }
+                Spacer(Modifier.weight(1f))
+                Text("Built by Favour · Favour Cast", color = Muted, fontSize = 12.sp, modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 16.dp))
             }
         }
     }
