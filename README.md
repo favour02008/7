@@ -1,18 +1,21 @@
 # Favour Cast
 
-**Built by Favour** — an Android screen-mirroring app for TVs on the same Wi-Fi network.
+**Built by Favour** — an Android companion app focused on native wireless screen sharing, with LG Smart TVs as the primary target.
 
-## Screen mirroring
-- Tap **Mirror Screen** and approve Android's screen-capture permission prompt.
-- Favour Cast starts a local receiver on the phone.
-- Open the address shown in the app on the TV's web browser to view the live screen.
-- Stop sharing from the app.
+## Connect to an LG TV
+1. Connect the phone and LG TV to the same Wi-Fi network.
+2. On the LG TV, open **Screen Share** and leave it ready to receive a connection.
+3. In Favour Cast, scan the network. Detected DLNA/UPnP TVs are listed when they advertise that service.
+4. Tap **Open Wireless Display** (or a device's **Connect** action) to open the Android system wireless-display settings.
+5. Select the LG TV in the system list and accept the connection on the TV if prompted.
 
-## Network
-The phone and TV must be connected to the same local Wi-Fi network. The receiver uses HTTP on port 8765. Some routers isolate wireless clients; if the TV cannot load the address, check that client/AP isolation is disabled.
-
-## Compatibility
-The receiver streams the screen as a live MJPEG image feed. It does not currently transmit device audio. TV browsers must support multipart MJPEG images.
+## Important compatibility notes
+- Favour Cast does not use a TV web browser or ask you to enter an IP address.
+- Android owns Miracast / Wi-Fi Display discovery, pairing, video and audio transport. Android does not provide a supported public API for an ordinary third-party app to silently start a Miracast session or force a particular TV to connect. The app therefore hands off to the phone's system wireless-display screen.
+- The TV's **Screen Share** feature is a good sign, but the phone must also support Miracast / Wi-Fi Display as a sender. Some Android devices omit this feature or use a different casting technology.
+- DLNA/UPnP discovery is shown as supplementary network discovery. Finding a TV through DLNA does not prove that it supports Miracast.
+- Audio is carried by the native wireless-display connection when the phone, TV and Android implementation support it. Favour Cast cannot guarantee audio capture or playback on every device.
+- Protected content may be blocked from mirroring by the app or streaming service.
 
 ## Build
 The project uses Java 17 and Android Gradle Plugin 8.7.3. Build the debug APK with `gradle assembleDebug`.
